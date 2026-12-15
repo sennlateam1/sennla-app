@@ -196,7 +196,8 @@
       $('save').disabled = false;
 
       if (error) {
-        return showMsg('We could not save your answers. Please try again.', 'error');
+        console.error('Save failed:', error);
+        return showMsg('We could not save your answers. Details: ' + (error.message || 'unknown') + (error.code ? ' [' + error.code + ']' : ''), 'error');
       }
       if (data && data.profile_complete) {
         location.href = 'home.html';
