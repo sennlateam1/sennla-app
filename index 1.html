@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sennla</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="wrap">
+    <div class="brand">
+      <h1>Sennla</h1>
+      <p>Private matchmaking for Mauritius</p>
+    </div>
+
+    <div class="card">
+      <div class="tabs">
+        <button class="tab active" id="tab-signup" type="button">Create account</button>
+        <button class="tab" id="tab-login" type="button">Log in</button>
+      </div>
+
+      <!-- SIGN UP -->
+      <div id="signup-view">
+        <label for="su-email">Email</label>
+        <input type="email" id="su-email" autocomplete="email">
+
+        <label for="su-password">Password</label>
+        <input type="password" id="su-password" autocomplete="new-password">
+        <div class="hint">At least 8 characters.</div>
+
+        <label for="su-phone">Phone number</label>
+        <input type="tel" id="su-phone" autocomplete="tel" placeholder="+230 5xxx xxxx">
+
+        <label for="su-dob">Date of birth</label>
+        <input type="date" id="su-dob">
+        <div class="hint">You must be 18 or older.</div>
+
+        <label for="su-ref">Invite code (optional)</label>
+        <input type="text" id="su-ref" autocomplete="off">
+
+        <label class="check">
+          <input type="checkbox" id="su-age">
+          <span>I confirm that I am 18 or older.</span>
+        </label>
+
+        <label class="check">
+          <input type="checkbox" id="su-consent">
+          <span>My religion and preferences are used only for matching and are visible only to the Sennla team. I have read the <a href="privacy-policy.html" target="_blank">privacy policy</a>.</span>
+        </label>
+
+        <button class="primary" id="su-submit" type="button">Create account</button>
+      </div>
+
+      <!-- LOG IN -->
+      <div id="login-view" class="hidden">
+        <label for="li-email">Email</label>
+        <input type="email" id="li-email" autocomplete="email">
+
+        <label for="li-password">Password</label>
+        <input type="password" id="li-password" autocomplete="current-password">
+
+        <button class="primary" id="li-submit" type="button">Log in</button>
+      </div>
+
+      <div id="msg" class="msg"></div>
+    </div>
+
+    <div class="footer">Your details are private. Messages may be reviewed to keep Sennla safe.</div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+  <script src="config.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    // ---------- helpers ----------
+    function showMsg(text, type) {
+      const m = $('msg');
+      m.textContent = text;
+      m.className = 'msg ' + type;
+    }
+    function clearMsg() { $('msg').className = 'msg'; $('msg').textContent = ''; }
+
+    function isAdult(dobString) {
+      const dob = new Date(dobString + 'T00:00:00');
+      if (isNaN(dob)) return false;
+      const cutoff = new Date();
+      cutoff.setFullYear(cutoff.getFullYear() - 18);
+      return dob <= cutoff;
+    }
+
+    // ---------- tabs ----------
+    function showTab(which) {
+      clearMsg();
+      const signup = which === 'signup';
+      $('signup-view').classList.toggle('hidden', !signup);
+      $('login-view').classList.toggle('hidden', signup);
+      $('tab-signup').classList.toggle('active', signup);
+      $('tab-login').classList.toggle('active', !signup);
+    }
+    $('tab-signup').addEventListener('click', () => showTab('signup'));
+    $('tab-login').addEventListener('click', () => showTab('login'));
+
+    // Invite link: index.html?ref=CODE
+    const refParam = new URLSearchParams(location.search).get('ref');
+    if (refParam) $('su-ref').value = refParam;
+
+    // ---------- where to go after login ----------
+    let routing = false;
+    async function routeAfterLogin() {
+      if (routing) return;
+      routing = true;
+      const { data: userData } = await sb.auth.getUser();
+      if (!userData || !userData.user) { routing = false; return; }
+
+      const { data: profile, error } = await sb
+        .from('profiles')
+        .select('banned, profile_complete')
+        .eq('id', userData.user.id)
+        .single();
+
+      if (error || !profile) {
+        await sb.auth.signOut();
+        showMsg('We could not load your account. Please try again.', 'error');
+        routing = false;
+        return;
+      }
+      if (profile.banned) {
+        await sb.auth.signOut();
+        showMsg('This account has been suspended.', 'error');
+        routing = false;
+        return;
+      }
+      location.href = profile.profile_complete ? 'home.html' : 'questions.html';
+    }
+
+    // ---------- sign up ----------
+    $('su-submit').addEventListener('click', async () => {
+      clearMsg();
+      const email = $('su-email').value.trim();
+      const password = $('su-password').value;
+      const phone = $('su-phone').value.trim();
+      const dob = $('su-dob').value;
+      const ref = $('su-ref').value.trim();
+
+      if (!email || !password || !phone || !dob) {
+        return showMsg('Please fill in your email, password, phone number and date of birth.', 'error');
+      }
+      if (password.length < 8) {
+        return showMsg('Your password needs at least 8 characters.', 'error');
+      }
+      if (!isAdult(dob)) {
+        return showMsg('Sennla is for people aged 18 and over.', 'error');
+      }
+      if (!$('su-age').checked || !$('su-consent').checked) {
+        return showMsg('Please tick both boxes to continue.', 'error');
+      }
+
+      $('su-submit').disabled = true;
+      const { error } = await sb.auth.signUp({
+        email,
+        password,
+        options: {
+          emailRedirectTo: new URL('index.html', location.href).href,
+          data: {
+            date_of_birth: dob,
+            phone: phone,
+            consent: 'true',
+            referral_code: ref
+          }
+        }
+      });
+      $('su-submit').disabled = false;
+
+      if (error) {
+        const text = /database error/i.test(error.message)
+          ? 'We could not create your account. Please check your date of birth (18+) and that both boxes are ticked.'
+          : error.message;
+        return showMsg(text, 'error');
+      }
+      showMsg('Almost there! Check your email and tap the confirmation link, then come back and log in.', 'ok');
+    });
+
+    // ---------- log in ----------
+    $('li-submit').addEventListener('click', async () => {
+      clearMsg();
+      const email = $('li-email').value.trim();
+      const password = $('li-password').value;
+      if (!email || !password) return showMsg('Please enter your email and password.', 'error');
+
+      $('li-submit').disabled = true;
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      $('li-submit').disabled = false;
+
+      if (error) {
+        return showMsg('Email or password is incorrect, or your email is not confirmed yet.', 'error');
+      }
+      routeAfterLogin();
+    });
+
+    // If already logged in (or just confirmed email), skip straight in
+    sb.auth.getSession().then(({ data }) => { if (data.session) routeAfterLogin(); });
+    sb.auth.onAuthStateChange((event) => { if (event === 'SIGNED_IN') routeAfterLogin(); });
+  </script>
+</body>
+</html>
