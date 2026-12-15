@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sennla chat</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .wrap { max-width: 520px; padding-bottom: 30px; }
+    .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .linkbtn { background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; font-size: 0.9rem; padding: 0; }
+    .linkbtn.danger { color: var(--error); }
+    .who { font-weight: 700; }
+    .who small { display: block; font-weight: 400; color: var(--muted); }
+    .notice { background: #fff8e1; color: #7a5b00; border-radius: 10px; padding: 10px 12px; font-size: 0.85rem; margin-bottom: 12px; }
+    .chat { height: 52vh; overflow-y: auto; padding: 12px; background: #fff; border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .bubble { max-width: 80%; padding: 9px 12px; border-radius: 14px; font-size: 0.97rem; word-wrap: break-word; white-space: pre-wrap; }
+    .bubble .t { display: block; font-size: 0.7rem; opacity: 0.7; margin-top: 3px; }
+    .mine { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+    .theirs { align-self: flex-start; background: #efece6; border-bottom-left-radius: 4px; }
+    .mine.blocked { background: #e0e0e0; color: #666; font-style: italic; }
+    .empty { color: var(--muted); text-align: center; margin: auto; font-size: 0.9rem; }
+    .composer { display: flex; gap: 8px; margin-top: 12px; }
+    .composer input { flex: 1; }
+    .composer button { padding: 0 18px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; font-size: 1rem; cursor: pointer; }
+    .composer button:disabled { opacity: 0.6; }
+    .tools { display: flex; gap: 16px; margin-top: 14px; }
+    .panel { margin-top: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
+    .panel button { margin-top: 10px; padding: 10px 14px; border-radius: 10px; border: 0; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div class="who" id="who">Chat<small id="whosub"></small></div>
+      <a class="linkbtn" href="home.html">Back</a>
+    </div>
+
+    <div class="notice">Text only. Sharing phone numbers, links or other apps is not allowed on Sennla. Messages may be reviewed to keep everyone safe.</div>
+
+    <div class="chat" id="chat"><div class="empty" id="empty">Say hello. Be kind and respectful.</div></div>
+
+    <div class="composer">
+      <input type="text" id="text" maxlength="1000" placeholder="Write a message" autocomplete="off">
+      <button id="send" type="button">Send</button>
+    </div>
+    <div id="msg" class="msg"></div>
+
+    <div class="tools">
+      <button class="linkbtn" id="report-toggle" type="button">Report</button>
+      <button class="linkbtn danger" id="block" type="button">Block and close chat</button>
+    </div>
+
+    <div class="panel hidden" id="report-panel">
+      <label for="reason" style="margin-top:0">What is the problem?</label>
+      <select id="reason">
+        <option>Sexual or inappropriate messages</option>
+        <option>Asking for contact details</option>
+        <option>Harassment or pressure</option>
+        <option>Fake profile or looks underage</option>
+        <option>Other</option>
+      </select>
+      <button id="report-send" type="button">Send report</button>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+  <script src="config.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    function showMsg(text, type) { const m = $('msg'); m.textContent = text; m.className = 'msg ' + type; }
+    function clearMsg() { $('msg').className = 'msg'; $('msg').textContent = ''; }
+
+    const matchId = Number(new URLSearchParams(location.search).get('match'));
+    let uid = null, partnerId = null, lastId = 0, timer = null;
+    const seen = new Set();
+
+    // ---------- messages ----------
+    function addMessage(msg) {
+      if (seen.has(msg.id)) return;
+      seen.add(msg.id);
+      if ($('empty')) $('empty').remove();
+
+      const mine = msg.sender_id === uid;
+      const b = document.createElement('div');
+      b.className = 'bubble ' + (mine ? 'mine' : 'theirs') + (mine && msg.blocked ? ' blocked' : '');
+      b.appendChild(document.createTextNode(msg.body));
+
+      const t = document.createElement('span');
+      t.className = 't';
+      const time = new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      t.textContent = (mine && msg.blocked) ? 'Not delivered (contact details are not allowed)' : time;
+      b.appendChild(t);
+
+      const chat = $('chat');
+      const nearBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 80;
+      chat.appendChild(b);
+      if (nearBottom || mine) chat.scrollTop = chat.scrollHeight;
+    }
+
+    async function poll() {
+      const { data, error } = await sb
+        .from('messages')
+        .select('id, sender_id, body, blocked, created_at')
+        .eq('match_id', matchId)
+        .gt('id', lastId)
+        .order('id', { ascending: true });
+      if (error || !data || !data.length) return;
+      data.forEach(addMessage);
+      lastId = Math.max(lastId, data[data.length - 1].id);
+    }
+
+    async function send() {
+      const text = $('text').value.trim();
+      if (!text) return;
+      $('send').disabled = true;
+      const { data, error } = await sb
+        .from('messages')
+        .insert({ match_id: matchId, sender_id: uid, body: text })
+        .select('id, sender_id, body, blocked, created_at')
+        .single();
+      $('send').disabled = false;
+
+      if (error) {
+        showMsg('This chat is no longer available.', 'error');
+        setTimeout(() => { location.href = 'home.html'; }, 1500);
+        return;
+      }
+      $('text').value = '';
+      if (data.blocked) {
+        showMsg('For your safety, sharing contact details or other platforms is not allowed on Sennla. That message was not delivered.', 'error');
+      } else {
+        clearMsg();
+      }
+      addMessage(data);
+      lastId = Math.max(lastId, data.id);
+    }
+
+    $('send').addEventListener('click', send);
+    $('text').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
+
+    // ---------- report / block ----------
+    $('report-toggle').addEventListener('click', () => $('report-panel').classList.toggle('hidden'));
+
+    $('report-send').addEventListener('click', async () => {
+      const { error } = await sb.from('reports').insert({
+        reporter_id: uid,
+        reported_id: partnerId,
+        match_id: matchId,
+        reason: $('reason').value
+      });
+      if (error) return showMsg('Could not send the report. Please try again.', 'error');
+      $('report-panel').classList.add('hidden');
+      showMsg('Thank you. Our team will review your report.', 'ok');
+    });
+
+    $('block').addEventListener('click', async () => {
+      const ok = confirm('Block this person? The chat will close for both of you.');
+      if (!ok) return;
+      const { error } = await sb.from('blocks').insert({ blocker_id: uid, blocked_id: partnerId });
+      if (error) return showMsg('Could not block. Please try again.', 'error');
+      location.href = 'home.html';
+    });
+
+    // ---------- start ----------
+    async function init() {
+      if (!matchId) { location.href = 'home.html'; return; }
+      const { data } = await sb.auth.getSession();
+      if (!data.session) { location.href = 'index.html'; return; }
+      uid = data.session.user.id;
+
+      const { data: list } = await sb.rpc('my_matches');
+      const m = (list || []).find(x => Number(x.match_id) === matchId);
+      if (!m || m.status !== 'chat') { location.href = 'home.html'; return; }
+
+      const { data: row } = await sb.from('matches').select('user_a, user_b').eq('id', matchId).single();
+      if (!row) { location.href = 'home.html'; return; }
+      partnerId = row.user_a === uid ? row.user_b : row.user_a;
+
+      const { data: specs } = await sb.rpc('get_partner_specs', { p_match_id: matchId });
+      if (specs && specs.length) {
+        const s = specs[0];
+        $('who').firstChild.textContent = s.display_name || 'Your match';
+        $('whosub').textContent = [s.years_old, s.district].filter(Boolean).join(', ');
+      }
+
+      await poll();
+      timer = setInterval(poll, 4000);
+    }
+    init();
+  </script>
+</body>
+</html>
