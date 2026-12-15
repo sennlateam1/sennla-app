@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sennla</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .wrap { max-width: 520px; }
+    .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .top h1 { margin: 0; font-size: 1.6rem; }
+    .linkbtn { background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; font-size: 0.9rem; padding: 0; }
+    .linkbtn.danger { color: var(--error); }
+    .card + .card { margin-top: 16px; }
+    h2 { margin: 0 0 10px; font-size: 1.15rem; }
+    .banner { background: #ede9fe; color: #3b2bb5; border-radius: 10px; padding: 12px; margin-bottom: 16px; font-weight: 600; }
+    .match { border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-top: 12px; background: #fff; }
+    .match .title { font-weight: 700; font-size: 1.05rem; margin-bottom: 8px; }
+    .match .tag { display: inline-block; font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; background: #ede9fe; color: #3b2bb5; margin-left: 6px; vertical-align: middle; }
+    .row { display: flex; gap: 8px; padding: 5px 0; border-top: 1px solid #f0eee9; font-size: 0.95rem; }
+    .row .k { color: var(--muted); width: 130px; flex: none; }
+    .row .v { flex: 1; }
+    .btns { display: flex; gap: 10px; margin-top: 14px; }
+    .btns button { flex: 1; padding: 12px; border-radius: 10px; border: 1px solid var(--border); font-size: 1rem; font-weight: 600; cursor: pointer; background: #fff; }
+    .btns button.go { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .note { color: var(--muted); font-size: 0.9rem; margin-top: 12px; }
+    .invite-box { display: flex; gap: 8px; margin-top: 10px; }
+    .invite-box input { flex: 1; }
+    .invite-box button { padding: 0 14px; border-radius: 10px; border: 1px solid var(--border); background: #fff; cursor: pointer; font-size: 0.95rem; }
+    .links { display: flex; flex-wrap: wrap; gap: 16px; }
+    a.btnlink { display: inline-block; margin-top: 12px; padding: 12px 16px; border-radius: 10px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <h1>Sennla</h1>
+      <div class="links">
+        <a id="admin-link" class="linkbtn hidden" href="admin.html">Admin</a>
+        <button class="linkbtn" id="logout" type="button">Log out</button>
+      </div>
+    </div>
+
+    <div id="banner" class="banner hidden"></div>
+
+    <div class="card">
+      <h2>Your matches</h2>
+      <div id="matches"><p class="note">Loading...</p></div>
+      <div id="msg" class="msg"></div>
+    </div>
+
+    <div class="card">
+      <h2>Bring a friend, unlock Premium free</h2>
+      <p class="note" style="margin-top:0">Early members get perks when the full version launches. Share your personal invite link:</p>
+      <div class="invite-box">
+        <input type="text" id="invite-link" readonly>
+        <button id="copy" type="button">Copy</button>
+      </div>
+      <p class="note" id="invite-count"></p>
+      <p class="hint">You will only see how many friends joined, never who.</p>
+    </div>
+
+    <div class="card">
+      <h2>Your account</h2>
+      <div class="links">
+        <a class="linkbtn" href="questions.html">Edit my answers</a>
+        <button class="linkbtn danger" id="delete" type="button">Delete my account</button>
+      </div>
+    </div>
+
+    <div class="footer">Your details are private. Messages may be reviewed to keep Sennla safe.</div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+  <script src="config.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    function el(tag, props, children) {
+      const e = document.createElement(tag);
+      Object.assign(e, props || {});
+      (children || []).forEach(c => e.appendChild(c));
+      return e;
+    }
+    function showMsg(text, type) { const m = $('msg'); m.textContent = text; m.className = 'msg ' + type; }
+    function clearMsg() { $('msg').className = 'msg'; $('msg').textContent = ''; }
+
+    // ---------- match card ----------
+    const FIELDS = [
+      ['years_old', 'Age'],
+      ['gender', 'I am a'],
+      ['my_religion', 'Religion'],
+      ['religion_interest', 'Looking for religion'],
+      ['looking_for', 'Looking for'],
+      ['type_pref', 'Type I like'],
+      ['wali_pref', 'Wali / chaperone'],
+      ['job', 'Work'],
+      ['district', 'District'],
+      ['interests', 'Interests']
+    ];
+
+    function specsCard(m, s) {
+      const card = el('div', { className: 'match' });
+      const title = el('div', { className: 'title', textContent: s.display_name || 'Name private' });
+
+      if (m.status === 'chat') title.appendChild(el('span', { className: 'tag', textContent: "It's a match" }));
+      else if (m.my_choice === 'proceed') title.appendChild(el('span', { className: 'tag', textContent: 'Waiting' }));
+      else title.appendChild(el('span', { className: 'tag', textContent: 'New' }));
+      card.appendChild(title);
+
+      FIELDS.forEach(([key, label]) => {
+        const v = s[key];
+        if (v === null || v === undefined || v === '') return;
+        card.appendChild(el('div', { className: 'row' }, [
+          el('div', { className: 'k', textContent: label }),
+          el('div', { className: 'v', textContent: String(v) })
+        ]));
+      });
+
+      if (m.status === 'chat') {
+        card.appendChild(el('a', { className: 'btnlink', href: 'chat.html?match=' + m.match_id, textContent: 'Open chat' }));
+      } else if (!m.my_choice) {
+        const btns = el('div', { className: 'btns' });
+        const pass = el('button', { type: 'button', textContent: 'Pass' });
+        const go = el('button', { type: 'button', className: 'go', textContent: 'Proceed' });
+        pass.addEventListener('click', () => respond(m.match_id, 'pass'));
+        go.addEventListener('click', () => respond(m.match_id, 'proceed'));
+        btns.appendChild(pass);
+        btns.appendChild(go);
+        card.appendChild(btns);
+        card.appendChild(el('div', { className: 'note', textContent: 'If you both choose Proceed, a private chat opens.' }));
+      } else {
+        card.appendChild(el('div', { className: 'note', textContent: 'You chose Proceed. We will let you know when they respond.' }));
+      }
+      return card;
+    }
+
+    async function respond(matchId, choice) {
+      clearMsg();
+      const { error } = await sb.rpc('respond_to_match', { p_match_id: matchId, p_choice: choice });
+      if (error) return showMsg('Something went wrong. Please try again.', 'error');
+      loadMatches();
+    }
+
+    async function loadMatches() {
+      const box = $('matches');
+      const { data: list, error } = await sb.rpc('my_matches');
+      if (error) { box.textContent = ''; box.appendChild(el('p', { className: 'note', textContent: 'We could not load your matches. Please refresh.' })); return; }
+
+      const open = (list || []).filter(m => m.status !== 'closed');
+      box.textContent = '';
+
+      if (!open.length) {
+        box.appendChild(el('p', { className: 'note', textContent: 'No matches yet. When we find someone who fits, you will be notified here.' }));
+        $('banner').classList.add('hidden');
+        return;
+      }
+
+      let hasNew = false;
+      for (const m of open) {
+        const { data: specs } = await sb.rpc('get_partner_specs', { p_match_id: m.match_id });
+        if (!specs || !specs.length) continue;
+        if (m.status === 'waiting' && !m.my_choice) hasNew = true;
+        box.appendChild(specsCard(m, specs[0]));
+      }
+
+      const banner = $('banner');
+      if (hasNew) { banner.textContent = 'You have a new match! Take a look below.'; banner.classList.remove('hidden'); }
+      else banner.classList.add('hidden');
+      if (!box.children.length) box.appendChild(el('p', { className: 'note', textContent: 'No matches yet.' }));
+    }
+
+    // ---------- invite ----------
+    async function loadInvite(code) {
+      const link = new URL('index.html?ref=' + encodeURIComponent(code), location.href).href;
+      $('invite-link').value = link;
+      const { data: count } = await sb.rpc('my_referral_count');
+      const n = typeof count === 'number' ? count : 0;
+      $('invite-count').textContent = n === 1 ? '1 friend has joined with your link.' : n + ' friends have joined with your link.';
+    }
+
+    $('copy').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText($('invite-link').value); $('copy').textContent = 'Copied'; }
+      catch (e) { $('invite-link').select(); }
+      setTimeout(() => { $('copy').textContent = 'Copy'; }, 1500);
+    });
+
+    // ---------- account ----------
+    $('logout').addEventListener('click', async () => { await sb.auth.signOut(); location.href = 'index.html'; });
+
+    $('delete').addEventListener('click', async () => {
+      const ok = confirm('Delete your account and all your data? This cannot be undone.');
+      if (!ok) return;
+      const { error } = await sb.rpc('delete_my_account');
+      if (error) return showMsg('We could not delete your account. Please try again.', 'error');
+      await sb.auth.signOut();
+      location.href = 'index.html';
+    });
+
+    // ---------- start ----------
+    async function init() {
+      const { data } = await sb.auth.getSession();
+      if (!data.session) { location.href = 'index.html'; return; }
+      const uid = data.session.user.id;
+
+      const { data: me } = await sb.from('profiles').select('banned, profile_complete, referral_code').eq('id', uid).single();
+      if (!me || me.banned) { await sb.auth.signOut(); location.href = 'index.html'; return; }
+      if (!me.profile_complete) { location.href = 'questions.html'; return; }
+
+      const { data: isAdmin } = await sb.rpc('is_admin');
+      if (isAdmin === true) $('admin-link').classList.remove('hidden');
+
+      loadInvite(me.referral_code);
+      loadMatches();
+    }
+    init();
+  </script>
+</body>
+</html>
