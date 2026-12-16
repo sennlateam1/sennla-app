@@ -22,6 +22,11 @@
     .stat { color: var(--muted); font-size: 0.9rem; margin-bottom: 8px; }
     .pair { padding: 8px 0; border-top: 1px solid #f0eee9; font-size: 0.92rem; }
     .sticky { position: sticky; bottom: 0; background: var(--card); padding-top: 10px; }
+    .pair .small { margin-top: 6px; }
+    .chatlog { margin-top: 8px; padding: 10px; background: #faf9f6; border: 1px solid var(--border); border-radius: 10px; max-height: 300px; overflow-y: auto; font-size: 0.9rem; }
+    .chatlog .line { padding: 3px 0; }
+    .chatlog .who { font-weight: 700; }
+    .chatlog .flag { color: var(--error); font-style: italic; }
   </style>
 </head>
 <body>
@@ -44,6 +49,17 @@
     <div class="card">
       <h2>Matches made</h2>
       <div id="matches"></div>
+    </div>
+
+    <div class="card">
+      <h2>Flagged messages</h2>
+      <p class="hint" style="margin-top:0">Messages that tried to share contact details or other platforms. Newest first.</p>
+      <div id="flagged"></div>
+    </div>
+
+    <div class="card">
+      <h2>Reports</h2>
+      <div id="reports"></div>
     </div>
   </div>
 
@@ -152,7 +168,89 @@
       if (!matches.length) { box.appendChild(el('p', { className: 'hint', textContent: 'No matches yet.' })); return; }
       matches.forEach((m) => {
         const when = new Date(m.created_at).toLocaleDateString();
-        box.appendChild(el('div', { className: 'pair', textContent: shortLabel(byId[m.user_a]) + '  <->  ' + shortLabel(byId[m.user_b]) + '  (' + when + ')' }));
+        const row = el('div', { className: 'pair' });
+        row.appendChild(el('div', { textContent: 'A: ' + shortLabel(byId[m.user_a]) + '   <->   B: ' + shortLabel(byId[m.user_b]) + '  (' + when + ')' }));
+        const btn = el('button', { className: 'small', type: 'button', textContent: 'View chat' });
+        const log = el('div', { className: 'chatlog hidden' });
+        btn.addEventListener('click', () => toggleChat(m, log, btn));
+        row.appendChild(btn);
+        row.appendChild(log);
+        box.appendChild(row);
+      });
+    }
+
+    async function toggleChat(m, log, btn) {
+      if (!log.classList.contains('hidden')) {
+        log.classList.add('hidden');
+        btn.textContent = 'View chat';
+        return;
+      }
+      log.textContent = 'Loading...';
+      log.classList.remove('hidden');
+      btn.textContent = 'Hide chat';
+      const { data, error } = await sb.from('messages')
+        .select('id, sender_id, body, blocked, created_at')
+        .eq('match_id', m.id)
+        .order('id', { ascending: true });
+      log.textContent = '';
+      if (error) { log.textContent = 'Could not load this chat.'; return; }
+      if (!data.length) { log.textContent = 'No messages yet.'; return; }
+      data.forEach((msg) => {
+        const who = msg.sender_id === m.user_a ? 'A' : 'B';
+        const line = el('div', { className: 'line' }, [
+          el('span', { className: 'who', textContent: who + ': ' }),
+          el('span', { textContent: msg.body }),
+          el('span', { className: 'flag', textContent: msg.blocked ? '  [blocked]' : '' })
+        ]);
+        log.appendChild(line);
+      });
+    }
+
+    // ---------- flagged messages and reports ----------
+    function banButton(userId) {
+      const p = byId[userId];
+      if (!p) return document.createTextNode('');
+      const b = el('button', { className: 'small', type: 'button', textContent: p.banned ? 'Unban sender' : 'Ban sender' });
+      b.addEventListener('click', () => toggleBan(p));
+      return b;
+    }
+
+    async function loadExtras() {
+      const f = await sb.from('messages')
+        .select('id, sender_id, body, created_at')
+        .eq('blocked', true)
+        .order('created_at', { ascending: false })
+        .limit(50);
+      const fbox = $('flagged');
+      fbox.textContent = '';
+      if (f.error) fbox.appendChild(el('p', { className: 'hint', textContent: 'Could not load flagged messages.' }));
+      else if (!f.data.length) fbox.appendChild(el('p', { className: 'hint', textContent: 'Nothing flagged.' }));
+      else f.data.forEach((msg) => {
+        fbox.appendChild(el('div', { className: 'person' }, [
+          el('div', { className: 'info' }, [
+            el('div', { className: 'main', textContent: msg.body }),
+            el('div', { className: 'sub', textContent: shortLabel(byId[msg.sender_id]) + ' | ' + new Date(msg.created_at).toLocaleString() })
+          ]),
+          banButton(msg.sender_id)
+        ]));
+      });
+
+      const r = await sb.from('reports')
+        .select('id, reporter_id, reported_id, reason, created_at')
+        .order('created_at', { ascending: false })
+        .limit(50);
+      const rbox = $('reports');
+      rbox.textContent = '';
+      if (r.error) rbox.appendChild(el('p', { className: 'hint', textContent: 'Could not load reports.' }));
+      else if (!r.data.length) rbox.appendChild(el('p', { className: 'hint', textContent: 'No reports.' }));
+      else r.data.forEach((rep) => {
+        rbox.appendChild(el('div', { className: 'person' }, [
+          el('div', { className: 'info' }, [
+            el('div', { className: 'main', textContent: rep.reason || 'No reason given' }),
+            el('div', { className: 'sub', textContent: 'Reported: ' + shortLabel(byId[rep.reported_id]) + ' | By: ' + shortLabel(byId[rep.reporter_id]) + ' | ' + new Date(rep.created_at).toLocaleString() })
+          ]),
+          banButton(rep.reported_id)
+        ]));
       });
     }
 
@@ -167,6 +265,7 @@
       profiles.forEach(x => { byId[x.id] = x; });
       renderPeople();
       renderMatches();
+      loadExtras();
     }
 
     async function init() {
