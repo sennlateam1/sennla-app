@@ -110,7 +110,7 @@
         });
 
         const info = el('div', { className: 'info' }, [
-          el('div', { className: 'main', textContent: shortLabel(p) + (p.banned ? ' (banned)' : '') }),
+          el('div', { className: 'main', textContent: shortLabel(p) + (p.banned ? ' (banned)' : '') + (p.chat_unlocked ? ' [full chat]' : '') }),
           el('div', { className: 'sub', textContent: 'Wants to meet: ' + p.seeking + ' | Religion wanted: ' + p.religion_interest + ' | Looking for: ' + p.looking_for }),
           el('div', { className: 'sub', textContent: 'Type: ' + p.type_pref + ' | Wali: ' + p.wali_pref + (p.age_range ? ' | Age range: ' + p.age_range : '') }),
           el('div', { className: 'sub', textContent: (p.job ? 'Work: ' + p.job + ' | ' : '') + (p.interests ? 'Interests: ' + p.interests : '') }),
@@ -120,7 +120,11 @@
         const ban = el('button', { className: 'small', type: 'button', textContent: p.banned ? 'Unban' : 'Ban' });
         ban.addEventListener('click', () => toggleBan(p));
 
-        box.appendChild(el('div', { className: 'person' + (p.banned ? ' banned' : '') }, [cb, info, ban]));
+        const unlock = el('button', { className: 'small', type: 'button', textContent: p.chat_unlocked ? 'Lock chat' : 'Unlock chat' });
+        unlock.addEventListener('click', () => toggleUnlock(p));
+        const actions = el('div', { style: 'display:flex;flex-direction:column;gap:6px' }, [unlock, ban]);
+
+        box.appendChild(el('div', { className: 'person' + (p.banned ? ' banned' : '') }, [cb, info, actions]));
       });
     }
 
@@ -129,6 +133,14 @@
       if (!ok) return;
       const { error } = await sb.rpc('admin_set_ban', { p_user: p.id, p_banned: !p.banned });
       if (error) return showMsg('Could not change the ban status.', 'error');
+      load();
+    }
+
+    async function toggleUnlock(p) {
+      const ok = confirm((p.chat_unlocked ? 'Switch OFF' : 'Switch ON') + ' full chat (free typing) for this member?');
+      if (!ok) return;
+      const { error } = await sb.rpc('admin_set_unlock', { p_user: p.id, p_unlocked: !p.chat_unlocked });
+      if (error) return showMsg('Could not change full chat. Did you run the step 6 SQL?', 'error');
       load();
     }
 
