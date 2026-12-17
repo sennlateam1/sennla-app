@@ -106,8 +106,9 @@
         .gt('id', lastId)
         .order('id', { ascending: true });
       if (error || !data || !data.length) return;
-      data.forEach(addMessage);
       lastId = Math.max(lastId, data[data.length - 1].id);
+      // Never show the other person's blocked messages (an admin account can read them, a chat must not)
+      data.filter(m => !(m.blocked && m.sender_id !== uid)).forEach(addMessage);
     }
 
     async function send() {
