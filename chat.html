@@ -13,17 +13,32 @@
     .who { font-weight: 700; }
     .who small { display: block; font-weight: 400; color: var(--muted); }
     .notice { background: #fff8e1; color: #7a5b00; border-radius: 10px; padding: 10px 12px; font-size: 0.85rem; margin-bottom: 12px; }
-    .chat { height: 52vh; overflow-y: auto; padding: 12px; background: #fff; border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .chat { height: 38vh; overflow-y: auto; padding: 12px; background: #fff; border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; gap: 8px; }
     .bubble { max-width: 80%; padding: 9px 12px; border-radius: 14px; font-size: 0.97rem; word-wrap: break-word; white-space: pre-wrap; }
     .bubble .t { display: block; font-size: 0.7rem; opacity: 0.7; margin-top: 3px; }
     .mine { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
     .theirs { align-self: flex-start; background: #efece6; border-bottom-left-radius: 4px; }
     .mine.blocked { background: #e0e0e0; color: #666; font-style: italic; }
     .empty { color: var(--muted); text-align: center; margin: auto; font-size: 0.9rem; }
-    .composer { display: flex; gap: 8px; margin-top: 12px; }
+
+    .chips { display: flex; gap: 8px; overflow-x: auto; padding: 12px 0 8px; }
+    .chip { flex: none; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--border); background: #fff; font-size: 0.88rem; cursor: pointer; }
+    .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .phrases { max-height: 26vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-bottom: 4px; }
+    .phrase { text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: #fff; font-size: 0.95rem; cursor: pointer; }
+    .phrase.selected { border-color: var(--accent); background: #ede9fe; }
+    .tones { display: flex; gap: 6px; overflow-x: auto; padding: 10px 0 0; align-items: center; }
+    .tones .lbl { flex: none; font-size: 0.8rem; color: var(--muted); }
+    .tonechip { flex: none; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border); background: #fff; font-size: 0.8rem; cursor: pointer; }
+    .tonechip.active { background: #ede9fe; border-color: var(--accent); color: #3b2bb5; font-weight: 600; }
+    .tonetag { display: block; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; opacity: 0.85; margin-bottom: 2px; }
+
+    .composer { display: flex; gap: 8px; margin-top: 10px; align-items: stretch; }
+    .composer .preview { flex: 1; padding: 11px 12px; border: 1px dashed var(--border); border-radius: 10px; font-size: 0.95rem; color: var(--muted); background: #fff; }
+    .composer .preview.has { color: var(--text); border-style: solid; border-color: var(--accent); }
     .composer input { flex: 1; }
     .composer button { padding: 0 18px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; font-size: 1rem; cursor: pointer; }
-    .composer button:disabled { opacity: 0.6; }
+    .composer button:disabled { opacity: 0.5; cursor: default; }
     .tools { display: flex; gap: 16px; margin-top: 14px; }
     .panel { margin-top: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
     .panel button { margin-top: 10px; padding: 10px 14px; border-radius: 10px; border: 0; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
@@ -36,14 +51,25 @@
       <a class="linkbtn" href="home.html">Back</a>
     </div>
 
-    <div class="notice">Text only. Sharing phone numbers, links or other apps is not allowed on Sennla. Messages may be reviewed to keep everyone safe.</div>
+    <div class="notice" id="notice">Pick a ready-made message from the library below. Typing your own messages is coming soon with Premium. Messages may be reviewed to keep everyone safe.</div>
 
     <div class="chat" id="chat"><div class="empty" id="empty">Say hello. Be kind and respectful.</div></div>
 
+    <div class="chips" id="chips"></div>
+    <div class="phrases" id="phrases"></div>
+
+    <div class="tones" id="tones"></div>
+
     <div class="composer">
-      <input type="text" id="text" maxlength="1000" placeholder="Write a message" autocomplete="off">
-      <button id="send" type="button">Send</button>
+      <div class="preview" id="preview">Tap a message above to choose it</div>
+      <button id="send" type="button" disabled>Send</button>
     </div>
+
+    <div class="composer hidden" id="typebox">
+      <input type="text" id="text" maxlength="1000" placeholder="Or type your own message" autocomplete="off">
+      <button id="typesend" type="button">Send</button>
+    </div>
+
     <div id="msg" class="msg"></div>
 
     <div class="tools">
@@ -73,6 +99,9 @@
 
     const matchId = Number(new URLSearchParams(location.search).get('match'));
     let uid = null, partnerId = null, lastId = 0, timer = null;
+    let selectedText = null;
+    let selectedTone = null;
+    const TONES = ['lightly', 'dead serious', 'half-joking', 'genuinely curious', 'surprised'];
     const seen = new Set();
 
     // ---------- messages ----------
@@ -84,6 +113,12 @@
       const mine = msg.sender_id === uid;
       const b = document.createElement('div');
       b.className = 'bubble ' + (mine ? 'mine' : 'theirs') + (mine && msg.blocked ? ' blocked' : '');
+      if (msg.tone) {
+        const tg = document.createElement('span');
+        tg.className = 'tonetag';
+        tg.textContent = msg.tone;
+        b.appendChild(tg);
+      }
       b.appendChild(document.createTextNode(msg.body));
 
       const t = document.createElement('span');
@@ -101,7 +136,7 @@
     async function poll() {
       const { data, error } = await sb
         .from('messages')
-        .select('id, sender_id, body, blocked, created_at')
+        .select('id, sender_id, body, blocked, tone, created_at')
         .eq('match_id', matchId)
         .gt('id', lastId)
         .order('id', { ascending: true });
@@ -111,23 +146,21 @@
       data.filter(m => !(m.blocked && m.sender_id !== uid)).forEach(addMessage);
     }
 
-    async function send() {
-      const text = $('text').value.trim();
-      if (!text) return;
-      $('send').disabled = true;
+    async function sendText(text, button, tone) {
+      if (!text) return false;
+      button.disabled = true;
       const { data, error } = await sb
         .from('messages')
-        .insert({ match_id: matchId, sender_id: uid, body: text })
-        .select('id, sender_id, body, blocked, created_at')
+        .insert({ match_id: matchId, sender_id: uid, body: text, tone: tone || null })
+        .select('id, sender_id, body, blocked, tone, created_at')
         .single();
-      $('send').disabled = false;
 
       if (error) {
-        showMsg('This chat is no longer available.', 'error');
-        setTimeout(() => { location.href = 'home.html'; }, 1500);
-        return;
+        button.disabled = false;
+        const slow = /slow down/i.test(error.message || '');
+        showMsg(slow ? 'Please slow down a little and try again in a few seconds.' : 'That message could not be sent. This chat may no longer be available.', 'error');
+        return false;
       }
-      $('text').value = '';
       if (data.blocked) {
         showMsg('For your safety, sharing contact details or other platforms is not allowed on Sennla. That message was not delivered.', 'error');
       } else {
@@ -135,10 +168,105 @@
       }
       addMessage(data);
       lastId = Math.max(lastId, data.id);
+      button.disabled = false;
+      return true;
     }
 
-    $('send').addEventListener('click', send);
-    $('text').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
+    // ---------- tone tags ----------
+    function resetTone() {
+      selectedTone = null;
+      document.querySelectorAll('.tonechip.active').forEach(c => c.classList.remove('active'));
+    }
+    function buildTones() {
+      const box = $('tones');
+      const lbl = document.createElement('span');
+      lbl.className = 'lbl';
+      lbl.textContent = 'Tone (optional):';
+      box.appendChild(lbl);
+      TONES.forEach((t) => {
+        const c = document.createElement('button');
+        c.type = 'button';
+        c.className = 'tonechip';
+        c.textContent = t;
+        c.addEventListener('click', () => {
+          const wasActive = selectedTone === t;
+          resetTone();
+          if (!wasActive) { selectedTone = t; c.classList.add('active'); }
+        });
+        box.appendChild(c);
+      });
+    }
+
+    // ---------- the message library ----------
+    function clearSelection() {
+      selectedText = null;
+      $('preview').textContent = 'Tap a message above to choose it';
+      $('preview').classList.remove('has');
+      $('send').disabled = true;
+      document.querySelectorAll('.phrase.selected').forEach(b => b.classList.remove('selected'));
+    }
+
+    function showCategory(cat, byCat) {
+      document.querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c.dataset.cat === cat));
+      const box = $('phrases');
+      box.textContent = '';
+      byCat[cat].forEach((p) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'phrase' + (p.text === selectedText ? ' selected' : '');
+        b.textContent = p.text;
+        b.addEventListener('click', () => {
+          selectedText = p.text;
+          $('preview').textContent = p.text;
+          $('preview').classList.add('has');
+          $('send').disabled = false;
+          document.querySelectorAll('.phrase.selected').forEach(x => x.classList.remove('selected'));
+          b.classList.add('selected');
+        });
+        box.appendChild(b);
+      });
+      box.scrollTop = 0;
+    }
+
+    async function loadLibrary() {
+      const { data, error } = await sb.from('phrases').select('id, category, sort, text').order('sort', { ascending: true });
+      if (error || !data || !data.length) {
+        $('phrases').textContent = 'The message library could not be loaded. Please refresh.';
+        return;
+      }
+      const cats = [];
+      const byCat = {};
+      data.forEach((p) => {
+        if (!byCat[p.category]) { byCat[p.category] = []; cats.push(p.category); }
+        byCat[p.category].push(p);
+      });
+      cats.forEach((c) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip';
+        chip.dataset.cat = c;
+        chip.textContent = c;
+        chip.addEventListener('click', () => showCategory(c, byCat));
+        $('chips').appendChild(chip);
+      });
+      showCategory(cats[0], byCat);
+    }
+
+    $('send').addEventListener('click', async () => {
+      if (!selectedText) return;
+      const ok = await sendText(selectedText, $('send'), selectedTone);
+      if (ok) { clearSelection(); resetTone(); } else { $('send').disabled = !selectedText; }
+    });
+
+    // Full chat (only for members whose full chat is switched on)
+    async function sendTyped() {
+      const text = $('text').value.trim();
+      if (!text) return;
+      const ok = await sendText(text, $('typesend'), selectedTone);
+      if (ok) { $('text').value = ''; resetTone(); }
+    }
+    $('typesend').addEventListener('click', sendTyped);
+    $('text').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendTyped(); } });
 
     // ---------- report / block ----------
     $('report-toggle').addEventListener('click', () => $('report-panel').classList.toggle('hidden'));
@@ -178,6 +306,12 @@
       if (!row) { location.href = 'home.html'; return; }
       partnerId = row.user_a === uid ? row.user_b : row.user_a;
 
+      const { data: me } = await sb.from('profiles').select('chat_unlocked').eq('id', uid).single();
+      if (me && me.chat_unlocked) {
+        $('typebox').classList.remove('hidden');
+        $('notice').textContent = 'Full chat is unlocked: you can type anything. Please stay kind and respectful. Messages may be reviewed to keep everyone safe.';
+      }
+
       const { data: specs } = await sb.rpc('get_partner_specs', { p_match_id: matchId });
       if (specs && specs.length) {
         const s = specs[0];
@@ -185,6 +319,8 @@
         $('whosub').textContent = [s.years_old, s.district].filter(Boolean).join(', ');
       }
 
+      buildTones();
+      loadLibrary();
       await poll();
       timer = setInterval(poll, 4000);
     }
