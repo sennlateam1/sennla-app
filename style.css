@@ -1,11 +1,12 @@
 :root {
-  --bg: #f6f4f1;
+  --bg: #f4eefa;
   --card: #ffffff;
-  --text: #1f1f24;
-  --muted: #6b6b76;
-  --accent: #5b3df5;
-  --accent-dark: #4529d6;
-  --border: #e3e0da;
+  --text: #22142f;
+  --muted: #6f6283;
+  --accent: #7342b8;
+  --accent-dark: #5a2f9a;
+  --gold: #c2a27a;
+  --border: #e3d8f2;
   --error: #c62828;
   --ok: #1b7a3d;
 }
@@ -92,3 +93,7 @@ button.primary:disabled { opacity: 0.6; cursor: wait; }
 
 .footer { text-align: center; margin-top: 18px; color: var(--muted); font-size: 0.85rem; }
 .footer a { color: var(--muted); }
+
+/* Sennla brand touches */
+.card { border-top: 3px solid var(--gold); }
+.logo { display: block; width: 100%; max-width: 420px; margin: 0 auto; border-radius: 18px; box-shadow: 0 6px 22px rgba(42, 17, 72, 0.25); }
