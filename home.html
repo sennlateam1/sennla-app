@@ -8,16 +8,17 @@
   <style>
     .wrap { max-width: 520px; }
     .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-    .top h1 { margin: 0; font-size: 1.6rem; }
+    .top h1 { margin: 0; font-size: 1.6rem; color: var(--accent-dark); }
     .linkbtn { background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; font-size: 0.9rem; padding: 0; }
     .linkbtn.danger { color: var(--error); }
     .card + .card { margin-top: 16px; }
     h2 { margin: 0 0 10px; font-size: 1.15rem; }
-    .banner { background: #ede9fe; color: #3b2bb5; border-radius: 10px; padding: 12px; margin-bottom: 16px; font-weight: 600; }
+    .banner { background: #efe6fa; color: #4a2488; border-radius: 10px; padding: 12px; margin-bottom: 16px; font-weight: 600; }
     .match { border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-top: 12px; background: #fff; }
     .match .title { font-weight: 700; font-size: 1.05rem; margin-bottom: 8px; }
-    .match .tag { display: inline-block; font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; background: #ede9fe; color: #3b2bb5; margin-left: 6px; vertical-align: middle; }
-    .row { display: flex; gap: 8px; padding: 5px 0; border-top: 1px solid #f0eee9; font-size: 0.95rem; }
+    .match .tag { display: inline-block; font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; background: #efe6fa; color: #4a2488; margin-left: 6px; vertical-align: middle; }
+    .match .tag.msg { background: #fde7ee; color: #b0305a; }
+    .row { display: flex; gap: 8px; padding: 5px 0; border-top: 1px solid #f0eaf7; font-size: 0.95rem; }
     .row .k { color: var(--muted); width: 130px; flex: none; }
     .row .v { flex: 1; }
     .btns { display: flex; gap: 10px; margin-top: 14px; }
@@ -42,6 +43,13 @@
     </div>
 
     <div id="banner" class="banner hidden"></div>
+
+    <div class="card hidden" id="alerts-card" style="margin-bottom:16px">
+      <h2>Never miss a match</h2>
+      <p class="note" style="margin-top:0">Turn on alerts and we will tell you straight away when you have a new match or message, even if Sennla is open in another tab.</p>
+      <button class="primary" id="alerts-btn" type="button" style="margin-top:8px">Turn on alerts</button>
+      <p class="hint">On some phones, alerts work best if you add Sennla to your home screen.</p>
+    </div>
 
     <div class="card">
       <h2>Your matches</h2>
@@ -73,6 +81,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
   <script src="config.js"></script>
+  <script src="notify.js"></script>
   <script>
     const $ = (id) => document.getElementById(id);
 
@@ -84,6 +93,26 @@
     }
     function showMsg(text, type) { const m = $('msg'); m.textContent = text; m.className = 'msg ' + type; }
     function clearMsg() { $('msg').className = 'msg'; $('msg').textContent = ''; }
+
+    let uid = null, isAdmin = false, first = true, busy = false;
+    let prevIds = new Set(), prevStatus = {}, prevUnread = new Set(), prevPremium = 0;
+    let lastSig = null, premiumCount = 0, actionCount = 0;
+    const specsCache = {};
+
+    // ---------- unread messages (what you last saw is remembered on this device) ----------
+    function getSeen(id) {
+      try { return Number(localStorage.getItem('sennla_seen_' + id) || 0); } catch (e) { return 0; }
+    }
+    async function hasUnread(matchId) {
+      const { data } = await sb.from('messages')
+        .select('id')
+        .eq('match_id', matchId)
+        .neq('sender_id', uid)
+        .eq('blocked', false)
+        .order('id', { ascending: false })
+        .limit(1);
+      return !!(data && data.length && data[0].id > getSeen(matchId));
+    }
 
     // ---------- match card ----------
     const FIELDS = [
@@ -99,13 +128,14 @@
       ['interests', 'Interests']
     ];
 
-    function specsCard(m, s) {
+    function specsCard(m, s, unread) {
       const card = el('div', { className: 'match' });
       const title = el('div', { className: 'title', textContent: s.display_name || 'Name private' });
 
       if (m.status === 'chat') title.appendChild(el('span', { className: 'tag', textContent: "It's a match" }));
       else if (m.my_choice === 'proceed') title.appendChild(el('span', { className: 'tag', textContent: 'Waiting' }));
       else title.appendChild(el('span', { className: 'tag', textContent: 'New' }));
+      if (unread) title.appendChild(el('span', { className: 'tag msg', textContent: 'New message' }));
       card.appendChild(title);
 
       FIELDS.forEach(([key, label]) => {
@@ -118,7 +148,7 @@
       });
 
       if (m.status === 'chat') {
-        card.appendChild(el('a', { className: 'btnlink', href: 'chat.html?match=' + m.match_id, textContent: 'Open chat' }));
+        card.appendChild(el('a', { className: 'btnlink', href: 'chat.html?match=' + m.match_id, textContent: unread ? 'Read your new message' : 'Open chat' }));
       } else if (!m.my_choice) {
         const btns = el('div', { className: 'btns' });
         const pass = el('button', { type: 'button', textContent: 'Pass' });
@@ -139,36 +169,115 @@
       clearMsg();
       const { error } = await sb.rpc('respond_to_match', { p_match_id: matchId, p_choice: choice });
       if (error) return showMsg('Something went wrong. Please try again.', 'error');
-      loadMatches();
+      lastSig = null;
+      refresh();
     }
 
-    async function loadMatches() {
+    function render(items) {
       const box = $('matches');
-      const { data: list, error } = await sb.rpc('my_matches');
-      if (error) { box.textContent = ''; box.appendChild(el('p', { className: 'note', textContent: 'We could not load your matches. Please refresh.' })); return; }
-
-      const open = (list || []).filter(m => m.status !== 'closed');
       box.textContent = '';
-
-      if (!open.length) {
-        box.appendChild(el('p', { className: 'note', textContent: 'No matches yet. When we find someone who fits, you will be notified here.' }));
-        $('banner').classList.add('hidden');
+      if (!items.length) {
+        box.appendChild(el('p', { className: 'note', textContent: 'No matches yet. We are looking for someone who fits you. When we find them, you will see them here and get an alert.' }));
         return;
       }
-
-      let hasNew = false;
-      for (const m of open) {
-        const { data: specs } = await sb.rpc('get_partner_specs', { p_match_id: m.match_id });
-        if (!specs || !specs.length) continue;
-        if (m.status === 'waiting' && !m.my_choice) hasNew = true;
-        box.appendChild(specsCard(m, specs[0]));
-      }
-
-      const banner = $('banner');
-      if (hasNew) { banner.textContent = 'You have a new match! Take a look below.'; banner.classList.remove('hidden'); }
-      else banner.classList.add('hidden');
-      if (!box.children.length) box.appendChild(el('p', { className: 'note', textContent: 'No matches yet.' }));
+      items.forEach(({ m, s, unread }) => box.appendChild(specsCard(m, s, unread)));
     }
+
+    // ---------- alerts ----------
+    function alertUser(text, title, body) {
+      toast(text);
+      if (document.hidden) Notify.show(title, body, 'sennla');
+    }
+    function updateBadge() {
+      Notify.badge(actionCount + (isAdmin ? premiumCount : 0), 'Sennla');
+    }
+
+    // ---------- refresh (runs on load, then every 15 seconds) ----------
+    async function refresh() {
+      if (busy) return;
+      busy = true;
+      try {
+        const { data: list, error } = await sb.rpc('my_matches');
+        if (error) {
+          if (first) { $('matches').textContent = ''; $('matches').appendChild(el('p', { className: 'note', textContent: 'We could not load your matches. Please refresh.' })); }
+          return;
+        }
+        const open = (list || []).filter(m => m.status !== 'closed');
+        const items = [];
+        const unreadSet = new Set();
+
+        for (const m of open) {
+          const id = Number(m.match_id);
+          if (!specsCache[id]) {
+            const { data: specs } = await sb.rpc('get_partner_specs', { p_match_id: id });
+            if (!specs || !specs.length) continue;
+            specsCache[id] = specs[0];
+          }
+          let unread = false;
+          if (m.status === 'chat') {
+            unread = await hasUnread(id);
+            if (unread) unreadSet.add(id);
+          }
+          items.push({ m, s: specsCache[id], unread });
+        }
+
+        // what changed since last time?
+        let newMatches = 0, opened = 0, newMsgs = 0;
+        if (!first) {
+          items.forEach(({ m, unread }) => {
+            const id = Number(m.match_id);
+            if (!prevIds.has(id) && m.status === 'waiting' && !m.my_choice) newMatches++;
+            if (prevStatus[id] === 'waiting' && m.status === 'chat') opened++;
+            if (unread && !prevUnread.has(id)) newMsgs++;
+          });
+          if (newMatches) alertUser('You have a new match! Tap to see them.', 'New match on Sennla', 'Someone special is waiting for you.');
+          else if (opened) alertUser("It's a match! Your chat is now open.", 'It is a match!', 'Your chat is open on Sennla.');
+          else if (newMsgs) alertUser('You have a new message from your match.', 'New message on Sennla', 'Open Sennla to read it.');
+        }
+
+        prevIds = new Set(items.map(i => Number(i.m.match_id)));
+        prevStatus = {};
+        items.forEach(({ m }) => { prevStatus[Number(m.match_id)] = m.status; });
+        prevUnread = unreadSet;
+
+        const waiting = items.filter(i => i.m.status === 'waiting' && !i.m.my_choice).length;
+        actionCount = waiting + unreadSet.size;
+
+        const sig = items.map(i => [i.m.match_id, i.m.status, i.m.my_choice, i.unread].join(':')).join('|');
+        if (sig !== lastSig) { render(items); lastSig = sig; }
+
+        const banner = $('banner');
+        if (waiting) { banner.textContent = 'You have a new match! Take a look below.'; banner.classList.remove('hidden'); }
+        else banner.classList.add('hidden');
+
+        await checkPremium();
+        updateBadge();
+        first = false;
+      } finally {
+        busy = false;
+      }
+    }
+
+    async function checkPremium() {
+      if (!isAdmin) return;
+      const { count } = await sb.from('premium_requests').select('id', { count: 'exact', head: true }).eq('handled', false);
+      const n = count || 0;
+      $('admin-link').textContent = n ? 'Admin (' + n + ')' : 'Admin';
+      if (!first && n > prevPremium) alertUser('A member asked for Premium.', 'Premium request', 'A member wants to unlock full chat.');
+      prevPremium = n;
+      premiumCount = n;
+    }
+
+    // ---------- alerts button ----------
+    function showAlertsCard() {
+      const supported = Notify.permission() !== 'unsupported';
+      $('alerts-card').classList.toggle('hidden', !(supported && Notify.permission() === 'default'));
+    }
+    $('alerts-btn').addEventListener('click', async () => {
+      await Notify.ask();
+      showAlertsCard();
+      if (Notify.permission() === 'granted') toast('Alerts are on. We will let you know about new matches and messages.');
+    });
 
     // ---------- invite ----------
     async function loadInvite(code) {
@@ -201,17 +310,21 @@
     async function init() {
       const { data } = await sb.auth.getSession();
       if (!data.session) { location.href = 'index.html'; return; }
-      const uid = data.session.user.id;
+      uid = data.session.user.id;
 
       const { data: me } = await sb.from('profiles').select('banned, profile_complete, referral_code').eq('id', uid).single();
       if (!me || me.banned) { await sb.auth.signOut(); location.href = 'index.html'; return; }
       if (!me.profile_complete) { location.href = 'questions.html'; return; }
 
-      const { data: isAdmin } = await sb.rpc('is_admin');
-      if (isAdmin === true) $('admin-link').classList.remove('hidden');
+      const { data: adminFlag } = await sb.rpc('is_admin');
+      isAdmin = adminFlag === true;
+      if (isAdmin) $('admin-link').classList.remove('hidden');
 
+      showAlertsCard();
       loadInvite(me.referral_code);
-      loadMatches();
+      await refresh();
+      setInterval(refresh, 15000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
     }
     init();
   </script>

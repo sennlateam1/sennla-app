@@ -37,6 +37,12 @@
     </div>
 
     <div class="card">
+      <h2>Premium requests</h2>
+      <p class="hint" style="margin-top:0">Members who tapped "Get Premium". Contact them, take payment, then tap Unlock chat.</p>
+      <div id="premium"></div>
+    </div>
+
+    <div class="card">
       <h2>Create a match</h2>
       <div class="stat" id="stat"></div>
       <div id="people"></div>
@@ -65,6 +71,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
   <script src="config.js"></script>
+  <script src="notify.js"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     function el(tag, props, children) {
@@ -266,6 +273,56 @@
       });
     }
 
+    // ---------- premium requests ----------
+    let prevPremium = null;
+
+    async function loadPremium() {
+      const r = await sb.from('premium_requests')
+        .select('id, user_id, created_at')
+        .eq('handled', false)
+        .order('created_at', { ascending: false });
+      const box = $('premium');
+      if (r.error) {
+        box.textContent = 'Premium requests are not set up yet. Run the step 9 SQL first.';
+        return;
+      }
+      const rows = r.data || [];
+      if (prevPremium !== null && rows.length > prevPremium) {
+        toast('A member asked for Premium.');
+        if (document.hidden) Notify.show('Premium request', 'A member wants to unlock full chat.', 'sennla-premium');
+      }
+      prevPremium = rows.length;
+      Notify.badge(rows.length, 'Sennla admin');
+
+      box.textContent = '';
+      if (!rows.length) { box.appendChild(el('p', { className: 'hint', textContent: 'No requests right now.' })); return; }
+
+      rows.forEach((row) => {
+        const p = byId[row.user_id];
+        const unlock = el('button', { className: 'small', type: 'button', textContent: 'Unlock chat' });
+        unlock.addEventListener('click', async () => {
+          const ok = confirm('Switch on full chat for this member and close the request?');
+          if (!ok) return;
+          const u = await sb.rpc('admin_set_unlock', { p_user: row.user_id, p_unlocked: true });
+          if (u.error) return showMsg('Could not unlock. Did you run the step 6 SQL?', 'error');
+          await sb.from('premium_requests').update({ handled: true }).eq('id', row.id);
+          load();
+        });
+        const dismiss = el('button', { className: 'small', type: 'button', textContent: 'Dismiss' });
+        dismiss.addEventListener('click', async () => {
+          await sb.from('premium_requests').update({ handled: true }).eq('id', row.id);
+          loadPremium();
+        });
+        box.appendChild(el('div', { className: 'person' }, [
+          el('div', { className: 'info' }, [
+            el('div', { className: 'main', textContent: shortLabel(p) }),
+            el('div', { className: 'sub', textContent: 'Asked ' + new Date(row.created_at).toLocaleString() + (p && p.phone ? ' | Phone: ' + p.phone : '') })
+          ]),
+          el('div', { style: 'display:flex;flex-direction:column;gap:6px' }, [unlock, dismiss])
+        ]));
+      });
+    }
+
     // ---------- load ----------
     async function load() {
       const p = await sb.from('profiles').select('*').order('created_at', { ascending: false });
@@ -278,6 +335,7 @@
       renderPeople();
       renderMatches();
       loadExtras();
+      loadPremium();
     }
 
     async function init() {
@@ -286,6 +344,7 @@
       const { data: isAdmin } = await sb.rpc('is_admin');
       if (isAdmin !== true) { location.href = 'home.html'; return; }
       load();
+      setInterval(loadPremium, 20000);
     }
     init();
   </script>

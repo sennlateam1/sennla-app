@@ -89,7 +89,7 @@ button.primary:disabled { opacity: 0.6; cursor: wait; }
 .msg.error { display: block; background: #fdecea; color: var(--error); }
 .msg.ok    { display: block; background: #e7f6ec; color: var(--ok); }
 
-.hidden { display: none; }
+.hidden { display: none !important; }
 
 .footer { text-align: center; margin-top: 18px; color: var(--muted); font-size: 0.85rem; }
 .footer a { color: var(--muted); }

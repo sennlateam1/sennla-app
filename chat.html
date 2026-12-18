@@ -6,79 +6,135 @@
   <title>Sennla chat</title>
   <link rel="stylesheet" href="style.css">
   <style>
-    .wrap { max-width: 520px; padding-bottom: 30px; }
-    .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-    .linkbtn { background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; font-size: 0.9rem; padding: 0; }
-    .linkbtn.danger { color: var(--error); }
-    .who { font-weight: 700; }
-    .who small { display: block; font-weight: 400; color: var(--muted); }
-    .notice { background: #fff8e1; color: #7a5b00; border-radius: 10px; padding: 10px 12px; font-size: 0.85rem; margin-bottom: 12px; }
-    .chat { height: 38vh; overflow-y: auto; padding: 12px; background: #fff; border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; gap: 8px; }
-    .bubble { max-width: 80%; padding: 9px 12px; border-radius: 14px; font-size: 0.97rem; word-wrap: break-word; white-space: pre-wrap; }
-    .bubble .t { display: block; font-size: 0.7rem; opacity: 0.7; margin-top: 3px; }
-    .mine { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
-    .theirs { align-self: flex-start; background: #efece6; border-bottom-left-radius: 4px; }
-    .mine.blocked { background: #e0e0e0; color: #666; font-style: italic; }
-    .empty { color: var(--muted); text-align: center; margin: auto; font-size: 0.9rem; }
+    .wrap { max-width: 520px; padding: 14px 14px 40px; }
 
-    .chips { display: flex; gap: 8px; overflow-x: auto; padding: 12px 0 8px; }
-    .chip { flex: none; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--border); background: #fff; font-size: 0.88rem; cursor: pointer; }
+    /* header */
+    .head { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--border); border-top: 3px solid var(--gold); border-radius: 16px; padding: 12px 14px; }
+    .back { color: var(--accent-dark); text-decoration: none; font-size: 1.4rem; line-height: 1; padding: 4px 6px; }
+    .avatar { width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(135deg, #7342b8, #a67bdc); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.15rem; flex: none; }
+    .who { flex: 1; min-width: 0; }
+    .who .name { font-weight: 700; font-size: 1.05rem; }
+    .who .sub { color: var(--muted); font-size: 0.85rem; }
+    .privatetag { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 0.78rem; flex: none; }
+    .privacynote { text-align: center; color: var(--muted); font-size: 0.8rem; margin: 10px 0 12px; }
+
+    /* conversation */
+    .chat { height: 36vh; min-height: 220px; overflow-y: auto; padding: 14px; background: #fbf8ff; border: 1px solid var(--border); border-radius: 16px; display: flex; flex-direction: column; gap: 10px; }
+    .bubble { max-width: 82%; padding: 10px 14px; border-radius: 18px; font-size: 0.98rem; line-height: 1.4; word-wrap: break-word; white-space: pre-wrap; }
+    .bubble .t { display: block; font-size: 0.7rem; opacity: 0.7; margin-top: 4px; }
+    .bubble .tonetag { display: block; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.85; margin-bottom: 2px; }
+    .mine { align-self: flex-end; background: linear-gradient(135deg, #7342b8, #8a5bd0); color: #fff; border-bottom-right-radius: 5px; }
+    .theirs { align-self: flex-start; background: #fff; border: 1px solid var(--border); border-bottom-left-radius: 5px; }
+    .mine.blocked { background: #e6e1ee; color: #6f6283; font-style: italic; }
+    .empty { margin: auto; text-align: center; color: var(--muted); font-size: 0.95rem; }
+    .empty .heart { display: block; font-size: 1.8rem; color: var(--gold); margin-bottom: 4px; }
+
+    /* composer */
+    .composer { margin-top: 14px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px; }
+    .label { font-size: 0.8rem; font-weight: 700; color: var(--accent-dark); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
+    .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; }
+    .chip { flex: none; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--border); background: #fff; font-size: 0.88rem; cursor: pointer; color: var(--text); }
     .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .phrases { max-height: 26vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-bottom: 4px; }
-    .phrase { text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: #fff; font-size: 0.95rem; cursor: pointer; }
-    .phrase.selected { border-color: var(--accent); background: #ede9fe; }
-    .tones { display: flex; gap: 6px; overflow-x: auto; padding: 10px 0 0; align-items: center; }
-    .tones .lbl { flex: none; font-size: 0.8rem; color: var(--muted); }
-    .tonechip { flex: none; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border); background: #fff; font-size: 0.8rem; cursor: pointer; }
-    .tonechip.active { background: #ede9fe; border-color: var(--accent); color: #3b2bb5; font-weight: 600; }
-    .tonetag { display: block; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; opacity: 0.85; margin-bottom: 2px; }
+    .phrases { max-height: 24vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 2px 2px 6px; }
+    .phrase { text-align: left; padding: 11px 13px; border-radius: 12px; border: 1px solid var(--border); background: #fff; font-size: 0.95rem; cursor: pointer; color: var(--text); }
+    .phrase.selected { border-color: var(--accent); background: #f1e9fb; }
 
-    .composer { display: flex; gap: 8px; margin-top: 10px; align-items: stretch; }
-    .composer .preview { flex: 1; padding: 11px 12px; border: 1px dashed var(--border); border-radius: 10px; font-size: 0.95rem; color: var(--muted); background: #fff; }
-    .composer .preview.has { color: var(--text); border-style: solid; border-color: var(--accent); }
-    .composer input { flex: 1; }
-    .composer button { padding: 0 18px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; font-size: 1rem; cursor: pointer; }
-    .composer button:disabled { opacity: 0.5; cursor: default; }
-    .tools { display: flex; gap: 16px; margin-top: 14px; }
-    .panel { margin-top: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
-    .panel button { margin-top: 10px; padding: 10px 14px; border-radius: 10px; border: 0; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
+    .sendrow { display: flex; gap: 8px; margin-top: 12px; align-items: stretch; }
+    .preview { flex: 1; padding: 12px 14px; border: 1px dashed var(--border); border-radius: 12px; font-size: 0.95rem; color: var(--muted); background: #fdfbff; }
+    .preview.has { color: var(--text); border-style: solid; border-color: var(--accent); background: #fff; }
+    .sendbtn { padding: 0 20px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font-weight: 600; font-size: 1rem; cursor: pointer; }
+    .sendbtn:disabled { opacity: 0.45; cursor: default; }
+
+    .tones { margin-top: 10px; }
+    .tones .tonelist { display: flex; gap: 6px; overflow-x: auto; padding-top: 6px; }
+    .tonechip { flex: none; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--border); background: #fff; font-size: 0.82rem; cursor: pointer; color: var(--text); }
+    .tonechip.active { background: #f1e9fb; border-color: var(--accent); color: var(--accent-dark); font-weight: 600; }
+
+    .typewrap { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+    .typerow { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 12px; padding: 4px 4px 4px 12px; background: #fdfbff; }
+    .typerow input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 9px 0; font-size: 0.95rem; outline: none; }
+    .lockbtn { display: inline-flex; align-items: center; gap: 5px; border: 0; background: #f1e9fb; color: var(--accent-dark); border-radius: 999px; padding: 6px 10px; font-size: 0.78rem; font-weight: 700; cursor: pointer; flex: none; }
+    .lockicon { width: 15px; height: 15px; }
+
+    .premium-note { margin-top: 12px; padding: 14px; border-radius: 14px; background: #f7f1fd; border: 1px solid #e3d3f6; text-align: center; }
+    .premium-note .ptitle { display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 700; color: var(--accent-dark); }
+    .premium-note p { margin: 6px 0 12px; color: var(--muted); font-size: 0.92rem; }
+    .premium-note .go { padding: 11px 22px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; font-size: 0.95rem; cursor: pointer; }
+    .premium-note .later { display: block; margin: 10px auto 0; background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; font-size: 0.85rem; }
+
+    .tools { display: flex; justify-content: center; gap: 22px; margin-top: 18px; }
+    .linkbtn { background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; font-size: 0.85rem; padding: 0; }
+    .panel { margin-top: 12px; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: #fff; }
+    .panel button { margin-top: 10px; padding: 10px 16px; border-radius: 10px; border: 0; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <div class="top">
-      <div class="who" id="who">Chat<small id="whosub"></small></div>
-      <a class="linkbtn" href="home.html">Back</a>
+    <div class="head">
+      <a class="back" href="home.html" aria-label="Back">&#8592;</a>
+      <div class="avatar" id="avatar">&hearts;</div>
+      <div class="who">
+        <div class="name" id="name">Your match</div>
+        <div class="sub" id="whosub"></div>
+      </div>
+      <div class="privatetag">
+        <svg class="lockicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+        Private
+      </div>
     </div>
+    <div class="privacynote">A private space for the two of you. Messages may be reviewed to keep everyone safe.</div>
 
-    <div class="notice" id="notice">Pick a ready-made message from the library below. Typing your own messages is coming soon with Premium. Messages may be reviewed to keep everyone safe.</div>
-
-    <div class="chat" id="chat"><div class="empty" id="empty">Say hello. Be kind and respectful.</div></div>
-
-    <div class="chips" id="chips"></div>
-    <div class="phrases" id="phrases"></div>
-
-    <div class="tones" id="tones"></div>
+    <div class="chat" id="chat">
+      <div class="empty" id="empty"><span class="heart">&hearts;</span>Say hello.<br>Choose a first message below.</div>
+    </div>
 
     <div class="composer">
-      <div class="preview" id="preview">Tap a message above to choose it</div>
-      <button id="send" type="button" disabled>Send</button>
-    </div>
+      <div class="label">Choose a message</div>
+      <div class="chips" id="chips"></div>
+      <div class="phrases" id="phrases"></div>
 
-    <div class="composer hidden" id="typebox">
-      <input type="text" id="text" maxlength="1000" placeholder="Or type your own message" autocomplete="off">
-      <button id="typesend" type="button">Send</button>
+      <div class="sendrow">
+        <div class="preview" id="preview">Tap a message above</div>
+        <button class="sendbtn" id="send" type="button" disabled>Send</button>
+      </div>
+
+      <div class="tones hidden" id="tones">
+        <div class="label" style="margin-bottom:0">Add a tone (optional)</div>
+        <div class="tonelist" id="tonelist"></div>
+      </div>
+
+      <div class="typewrap">
+        <div class="label">Or write your own</div>
+        <div class="typerow">
+          <input type="text" id="text" maxlength="1000" placeholder="Type a message" autocomplete="off">
+          <button class="lockbtn hidden" id="lockpill" type="button">
+            <svg class="lockicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+            Premium
+          </button>
+          <button class="sendbtn" id="typesend" type="button" style="padding:10px 16px">Send</button>
+        </div>
+
+        <div class="premium-note hidden" id="premium-note">
+          <div class="ptitle">
+            <svg class="lockicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+            Premium feature
+          </div>
+          <p>Writing your own messages is part of Sennla Premium.</p>
+          <button class="go" id="premium-go" type="button">Get Premium</button>
+          <button class="later" id="premium-later" type="button">Maybe later</button>
+        </div>
+      </div>
     </div>
 
     <div id="msg" class="msg"></div>
 
     <div class="tools">
-      <button class="linkbtn" id="report-toggle" type="button">Report</button>
-      <button class="linkbtn danger" id="block" type="button">Block and close chat</button>
+      <button class="linkbtn" id="report-toggle" type="button">Report a problem</button>
+      <button class="linkbtn" id="block" type="button">Block this person</button>
     </div>
 
     <div class="panel hidden" id="report-panel">
-      <label for="reason" style="margin-top:0">What is the problem?</label>
+      <label for="reason" style="margin-top:0">What happened?</label>
       <select id="reason">
         <option>Sexual or inappropriate messages</option>
         <option>Asking for contact details</option>
@@ -92,17 +148,26 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
   <script src="config.js"></script>
+  <script src="notify.js"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     function showMsg(text, type) { const m = $('msg'); m.textContent = text; m.className = 'msg ' + type; }
     function clearMsg() { $('msg').className = 'msg'; $('msg').textContent = ''; }
 
     const matchId = Number(new URLSearchParams(location.search).get('match'));
-    let uid = null, partnerId = null, lastId = 0, timer = null;
-    let selectedText = null;
-    let selectedTone = null;
-    const TONES = ['lightly', 'dead serious', 'half-joking', 'genuinely curious', 'surprised'];
+    let uid = null, partnerId = null, lastId = 0, unlocked = false, initialDone = false, unseen = 0;
+    let selectedText = null, selectedTone = null;
     const seen = new Set();
+    const TONES = ['lightly', 'dead serious', 'half-joking', 'genuinely curious', 'surprised'];
+
+    // ---------- remember what has been read, and alert when away ----------
+    function markSeen() {
+      if (document.hidden) return;
+      try { localStorage.setItem('sennla_seen_' + matchId, String(lastId)); } catch (e) {}
+      unseen = 0;
+      Notify.badge(0, 'Sennla chat');
+    }
+    document.addEventListener('visibilitychange', markSeen);
 
     // ---------- messages ----------
     function addMessage(msg) {
@@ -113,6 +178,7 @@
       const mine = msg.sender_id === uid;
       const b = document.createElement('div');
       b.className = 'bubble ' + (mine ? 'mine' : 'theirs') + (mine && msg.blocked ? ' blocked' : '');
+
       if (msg.tone) {
         const tg = document.createElement('span');
         tg.className = 'tonetag';
@@ -124,7 +190,7 @@
       const t = document.createElement('span');
       t.className = 't';
       const time = new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      t.textContent = (mine && msg.blocked) ? 'Not delivered (contact details are not allowed)' : time;
+      t.textContent = (mine && msg.blocked) ? 'Not sent' : time;
       b.appendChild(t);
 
       const chat = $('chat');
@@ -140,70 +206,84 @@
         .eq('match_id', matchId)
         .gt('id', lastId)
         .order('id', { ascending: true });
-      if (error || !data || !data.length) return;
+      if (error || !data || !data.length) { markSeen(); return; }
+
       lastId = Math.max(lastId, data[data.length - 1].id);
-      // Never show the other person's blocked messages (an admin account can read them, a chat must not)
-      data.filter(m => !(m.blocked && m.sender_id !== uid)).forEach(addMessage);
+      // never show the other person's blocked messages
+      const visible = data.filter(m => !(m.blocked && m.sender_id !== uid));
+      visible.forEach(addMessage);
+
+      const fromThem = visible.filter(m => m.sender_id !== uid).length;
+      if (initialDone && fromThem && document.hidden) {
+        unseen += fromThem;
+        Notify.badge(unseen, 'Sennla chat');
+        Notify.show('New message on Sennla', 'Open Sennla to read it.', 'sennla-chat');
+      }
+      markSeen();
     }
 
     async function sendText(text, button, tone) {
-      if (!text) return false;
       button.disabled = true;
       const { data, error } = await sb
         .from('messages')
         .insert({ match_id: matchId, sender_id: uid, body: text, tone: tone || null })
         .select('id, sender_id, body, blocked, tone, created_at')
         .single();
+      button.disabled = false;
 
       if (error) {
-        button.disabled = false;
-        const slow = /slow down/i.test(error.message || '');
-        showMsg(slow ? 'Please slow down a little and try again in a few seconds.' : 'That message could not be sent. This chat may no longer be available.', 'error');
+        const m = error.message || '';
+        if (/ready-made/i.test(m)) { showPremium(); }
+        else if (/slow down/i.test(m)) { showMsg('Take a breath. Please wait a few seconds and try again.', 'error'); }
+        else if (error.code === '42501' || /row-level security/i.test(m)) { showMsg('This chat is no longer available.', 'error'); }
+        else { showMsg('We could not send that. Please try again.', 'error'); }
         return false;
       }
       if (data.blocked) {
-        showMsg('For your safety, sharing contact details or other platforms is not allowed on Sennla. That message was not delivered.', 'error');
+        showMsg('Phone numbers, links and other apps cannot be shared here. That message was not sent.', 'error');
       } else {
         clearMsg();
       }
       addMessage(data);
       lastId = Math.max(lastId, data.id);
-      button.disabled = false;
+      markSeen();
       return true;
     }
 
-    // ---------- tone tags ----------
+    // ---------- tone tags (shown once there is something to send) ----------
     function resetTone() {
       selectedTone = null;
       document.querySelectorAll('.tonechip.active').forEach(c => c.classList.remove('active'));
     }
+    function updateTones() {
+      const typed = unlocked && $('text').value.trim().length > 0;
+      const show = !!selectedText || typed;
+      $('tones').classList.toggle('hidden', !show);
+      if (!show) resetTone();
+    }
     function buildTones() {
-      const box = $('tones');
-      const lbl = document.createElement('span');
-      lbl.className = 'lbl';
-      lbl.textContent = 'Tone (optional):';
-      box.appendChild(lbl);
       TONES.forEach((t) => {
         const c = document.createElement('button');
         c.type = 'button';
         c.className = 'tonechip';
         c.textContent = t;
         c.addEventListener('click', () => {
-          const wasActive = selectedTone === t;
+          const was = selectedTone === t;
           resetTone();
-          if (!wasActive) { selectedTone = t; c.classList.add('active'); }
+          if (!was) { selectedTone = t; c.classList.add('active'); }
         });
-        box.appendChild(c);
+        $('tonelist').appendChild(c);
       });
     }
 
     // ---------- the message library ----------
     function clearSelection() {
       selectedText = null;
-      $('preview').textContent = 'Tap a message above to choose it';
+      $('preview').textContent = 'Tap a message above';
       $('preview').classList.remove('has');
       $('send').disabled = true;
       document.querySelectorAll('.phrase.selected').forEach(b => b.classList.remove('selected'));
+      updateTones();
     }
 
     function showCategory(cat, byCat) {
@@ -222,6 +302,7 @@
           $('send').disabled = false;
           document.querySelectorAll('.phrase.selected').forEach(x => x.classList.remove('selected'));
           b.classList.add('selected');
+          updateTones();
         });
         box.appendChild(b);
       });
@@ -231,7 +312,7 @@
     async function loadLibrary() {
       const { data, error } = await sb.from('phrases').select('id, category, sort, text').order('sort', { ascending: true });
       if (error || !data || !data.length) {
-        $('phrases').textContent = 'The message library could not be loaded. Please refresh.';
+        $('phrases').textContent = 'The messages could not be loaded. Please refresh.';
         return;
       }
       const cats = [];
@@ -258,15 +339,30 @@
       if (ok) { clearSelection(); resetTone(); } else { $('send').disabled = !selectedText; }
     });
 
-    // Full chat (only for members whose full chat is switched on)
-    async function sendTyped() {
+    // ---------- writing your own (Premium) ----------
+    function showPremium() {
+      $('premium-note').classList.remove('hidden');
+      $('premium-note').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+
+    async function trySendTyped() {
       const text = $('text').value.trim();
       if (!text) return;
+      if (!unlocked) { showPremium(); return; }
       const ok = await sendText(text, $('typesend'), selectedTone);
-      if (ok) { $('text').value = ''; resetTone(); }
+      if (ok) { $('text').value = ''; resetTone(); updateTones(); }
     }
-    $('typesend').addEventListener('click', sendTyped);
-    $('text').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendTyped(); } });
+    $('typesend').addEventListener('click', trySendTyped);
+    $('text').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); trySendTyped(); } });
+    $('text').addEventListener('input', updateTones);
+    $('lockpill').addEventListener('click', showPremium);
+
+    $('premium-go').addEventListener('click', async () => {
+      $('premium-go').disabled = true;
+      try { await sb.rpc('request_premium', { p_match_id: matchId }); } catch (e) {}
+      location.href = 'premium.html';
+    });
+    $('premium-later').addEventListener('click', () => $('premium-note').classList.add('hidden'));
 
     // ---------- report / block ----------
     $('report-toggle').addEventListener('click', () => $('report-panel').classList.toggle('hidden'));
@@ -278,16 +374,16 @@
         match_id: matchId,
         reason: $('reason').value
       });
-      if (error) return showMsg('Could not send the report. Please try again.', 'error');
+      if (error) return showMsg('We could not send the report. Please try again.', 'error');
       $('report-panel').classList.add('hidden');
-      showMsg('Thank you. Our team will review your report.', 'ok');
+      showMsg('Thank you. Our team will look into it.', 'ok');
     });
 
     $('block').addEventListener('click', async () => {
       const ok = confirm('Block this person? The chat will close for both of you.');
       if (!ok) return;
       const { error } = await sb.from('blocks').insert({ blocker_id: uid, blocked_id: partnerId });
-      if (error) return showMsg('Could not block. Please try again.', 'error');
+      if (error) return showMsg('We could not block. Please try again.', 'error');
       location.href = 'home.html';
     });
 
@@ -307,22 +403,23 @@
       partnerId = row.user_a === uid ? row.user_b : row.user_a;
 
       const { data: me } = await sb.from('profiles').select('chat_unlocked').eq('id', uid).single();
-      if (me && me.chat_unlocked) {
-        $('typebox').classList.remove('hidden');
-        $('notice').textContent = 'Full chat is unlocked: you can type anything. Please stay kind and respectful. Messages may be reviewed to keep everyone safe.';
-      }
+      unlocked = !!(me && me.chat_unlocked);
+      if (!unlocked) $('lockpill').classList.remove('hidden');
 
       const { data: specs } = await sb.rpc('get_partner_specs', { p_match_id: matchId });
       if (specs && specs.length) {
         const s = specs[0];
-        $('who').firstChild.textContent = s.display_name || 'Your match';
-        $('whosub').textContent = [s.years_old, s.district].filter(Boolean).join(', ');
+        $('name').textContent = s.display_name || 'Your match';
+        $('whosub').textContent = [s.years_old, s.district].filter(Boolean).join(' · ');
+        const initial = (s.display_name || '').trim().charAt(0).toUpperCase();
+        if (initial) $('avatar').textContent = initial;
       }
 
       buildTones();
       loadLibrary();
       await poll();
-      timer = setInterval(poll, 4000);
+      initialDone = true;
+      setInterval(poll, 4000);
     }
     init();
   </script>
